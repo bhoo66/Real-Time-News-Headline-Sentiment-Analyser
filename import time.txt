@@ -1,0 +1,78 @@
+import time
+from datetime import datetime
+from textblob import TextBlob
+from newsapi import NewsApiClient
+
+API_KEY = "4ce42cd4863849b08f7a89103fd50579"
+
+# Indian sources (API IDs)
+INDIAN_SOURCES = [
+    "the-times-of-india",
+    "the-hindu",
+    "indian-express",
+    "ndtv"
+]
+
+class LiveNewsClient:
+    def __init__(self, api_key):
+        self.client = NewsApiClient(api_key=api_key)
+
+    def get_indian_news(self, page_size=10):
+        try:
+            data = self.client.get_everything(
+                q="India",           # keyword search
+                language="en",
+                sort_by="publishedAt",
+                page_size=page_size
+            )
+            articles = data.get("articles", [])
+            # Filter only Indian sources
+            filtered = [
+                article for article in articles
+                if article.get("source", {}).get("id") in INDIAN_SOURCES
+            ]
+            return filtered
+        except Exception as e:
+            print("❌ Error fetching news:", e)
+            return []
+
+def analyze_sentiment(text):
+    polarity = TextBlob(text).sentiment.polarity
+    if polarity > 0:
+        return "Positive 😊"
+    elif polarity < 0:
+        return "Negative 😞"
+    else:
+        return "Neutral 😐"
+
+def run_real_time_news_stream(interval=60):
+    client = LiveNewsClient(API_KEY)
+    seen_articles = set()
+    print("🔴 Real-Time Indian News Stream Started...\n")
+
+    while True:
+        articles = client.get_indian_news(page_size=10)
+
+        if not articles:
+            print("⚠️ No Indian news fetched. Retrying...\n")
+        else:
+            for article in articles:
+                url = article.get("url")
+                if url in seen_articles:
+                    continue  # skip duplicates
+                seen_articles.add(url)
+
+                ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                headline = article.get("title", "No Title")
+                source = article.get("source", {}).get("name", "Unknown")
+                sentiment = analyze_sentiment(headline)
+
+                print(f"[{ts}] 🗞️ {source}")
+                print(f"Headline  : {headline}")
+                print(f"Sentiment : {sentiment}")
+                print("-" * 70)
+
+        time.sleep(interval)
+
+if __name__ == "__main__":
+    run_real_time_news_stream(interval=60)
